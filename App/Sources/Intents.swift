@@ -29,6 +29,7 @@ extension AppController {
 }
 
 /// Runs work on a file Shortcuts handed over, inside its security scope.
+@MainActor
 private func withAccess<T>(to file: IntentFile, _ body: (String) async throws -> T) async throws -> T {
     guard let url = file.fileURL else { throw UntitledIntentError(message: "Choose a file in a folder Untitled can use.") }
     let scoped = url.startAccessingSecurityScopedResource()
@@ -48,7 +49,7 @@ struct SuggestNameIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let model = try await AppController.shared.readyModel()
         let name = try await withAccess(to: file) { path in
-            do { return try await model.engine.suggestName(path: path) } catch { throw UntitledIntentError(error) }
+            do { return try await model.engine.suggestName(path: path) } catch let error as ExplicitError { throw UntitledIntentError(error) }
         }
         return .result(value: name)
     }
@@ -66,7 +67,7 @@ struct RenameFileIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let model = try await AppController.shared.readyModel()
         let newPath = try await withAccess(to: file) { path in
-            do { return try await model.engine.renameFile(path: path) } catch { throw UntitledIntentError(error) }
+            do { return try await model.engine.renameFile(path: path) } catch let error as ExplicitError { throw UntitledIntentError(error) }
         }
         return .result(value: (newPath as NSString).lastPathComponent)
     }

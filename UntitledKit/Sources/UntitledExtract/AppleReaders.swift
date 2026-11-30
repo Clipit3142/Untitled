@@ -7,8 +7,8 @@ import NaturalLanguage
 import PDFKit
 import QuickLookThumbnailing
 import Vision
-import UntitledCore
-public import UntitledModel
+public import UntitledCore
+import UntitledModel
 
 /// Downscales without decoding the full image, so a 100-megapixel photo stays far below
 /// the 500 MB limit (E3).

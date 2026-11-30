@@ -19,6 +19,9 @@ public enum Defaults {
     public static let scanPageCharacterThreshold = 30
     public static let scanRenderDPI: Double = 200
     public static let contentReadingSizeLimit: Int64 = 200 * 1_024 * 1_024
+    /// A reader (e.g. Quick Look thumbnailing) that hangs falls back to metadata-only rather
+    /// than blocking the pipeline forever.
+    public static let contentReadingTimeout: TimeInterval = 15
 
     // Naming
     public static let maxNameLength = 60

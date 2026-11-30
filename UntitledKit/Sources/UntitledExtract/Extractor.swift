@@ -91,7 +91,9 @@ public struct Extractor: Sendable {
         var isMetadataOnly = metadataOnly != nil
         if !isMetadataOnly, let ext = FileExtension.typeKey(name), let reader = readers.first(where: { $0.canRead(extension: ext) }) {
             do {
-                content = try await reader.read(url: URL(fileURLWithPath: path), options: options)
+                content = try await Self.withTimeout(Defaults.contentReadingTimeout) {
+                    try await reader.read(url: URL(fileURLWithPath: path), options: options)
+                }
                 if content.passwordProtected { isMetadataOnly = true }
             } catch {
                 isMetadataOnly = true
@@ -105,6 +107,24 @@ public struct Extractor: Sendable {
             titleLine: ExtractionAnalysis.titleLine(content.lines),
             strippedOriginal: GenericNameDetector().strippedOriginal(name), metadataOnly: isMetadataOnly
         )
+    }
+
+    struct TimedOut: Error {}
+
+    /// Races `operation` against a timeout. A reader that hangs (e.g. Quick Look thumbnailing
+    /// with no system generator for the file's type) is abandoned rather than blocking the
+    /// pipeline forever; the orphaned task is cancelled cooperatively but may keep running if
+    /// it ignores cancellation, which is still better than never returning.
+    static func withTimeout<T: Sendable>(_ seconds: TimeInterval, operation: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(seconds))
+                throw TimedOut()
+            }
+            defer { group.cancelAll() }
+            return try await group.next()!
+        }
     }
 }
 

@@ -15,10 +15,14 @@ struct FoldersView: View {
             ForEach(FolderRole.allCases, id: \.self) { role in
                 let folders = model.folders(role: role)
                 if !folders.isEmpty {
-                    Section(role.title) {
+                    Section {
                         ForEach(folders) { folder in
                             FolderRow(folder: folder)
                         }
+                    } header: {
+                        Text(role.title)
+                    } footer: {
+                        FolderSectionFooter(role: role)
                     }
                 }
             }
@@ -49,6 +53,17 @@ struct FoldersView: View {
             try await model.addFolder(folder)
         } catch {
             if case .projectFolder = error { projectConfirmation = folder } else { model.post(error.explanation) }
+        }
+    }
+}
+
+private struct FolderSectionFooter: View {
+    var role: FolderRole
+
+    var body: some View {
+        if role == .watched {
+            Text("If screenshots or downloads save somewhere else — even inside a folder listed here — add that folder too. Watching only covers a folder's own top level, not its subfolders.")
+                .appText(.secondary).foregroundStyle(.secondary)
         }
     }
 }
@@ -127,7 +142,7 @@ private struct FolderRow: View {
         .task(id: model.recent) { weekly = await model.weeklyCount(folderID: folder.id) }
     }
 
-    private func binding<Value: Equatable & Sendable>(_ keyPath: WritableKeyPath<GrantedFolder, Value> & Sendable) -> Binding<Value> {
+    private func binding<Value: Equatable & Sendable>(_ keyPath: any WritableKeyPath<GrantedFolder, Value> & Sendable) -> Binding<Value> {
         Binding(get: { folder[keyPath: keyPath] }, set: { value in
             var copy = folder
             copy[keyPath: keyPath] = value

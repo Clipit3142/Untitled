@@ -178,14 +178,14 @@ private struct AdvancedSettings: View {
 
 extension AppModel {
     /// A binding to an app preference that saves through the model.
-    func preference(_ keyPath: WritableKeyPath<AppPreferences, Bool> & Sendable) -> Binding<Bool> {
+    func preference(_ keyPath: any WritableKeyPath<AppPreferences, Bool> & Sendable) -> Binding<Bool> {
         Binding(get: { self.preferences[keyPath: keyPath] }, set: { value in
             Task { await self.update { $0[keyPath: keyPath] = value } }
         })
     }
 
     /// A binding to an engine setting that saves through the model.
-    func engineSetting<Value: Sendable>(_ keyPath: WritableKeyPath<EngineSettings, Value> & Sendable) -> Binding<Value> {
+    func engineSetting<Value: Sendable>(_ keyPath: any WritableKeyPath<EngineSettings, Value> & Sendable) -> Binding<Value> {
         Binding(get: { self.settings[keyPath: keyPath] }, set: { value in
             Task { await self.updateSettings { $0[keyPath: keyPath] = value } }
         })

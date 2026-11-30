@@ -1,5 +1,5 @@
 #if canImport(AppKit) && canImport(SwiftUI) && canImport(FoundationModels) && canImport(Vision)
-import AppKit
+public import AppKit
 import Observation
 import SwiftUI
 import UntitledCore
@@ -191,11 +191,12 @@ public final class AppController: NSObject, NSApplicationDelegate {
             acceptsKey: true
         )
         panel.onDismiss = { [weak self] in self?.closeMenuPanel() }
+        panel.excludedFromOutsideClick = { [weak statusItem] in statusItem?.buttonFrame }
         menuPanel = panel
-        let size = panel.fittingContentSize
-        let frame = PanelPlacement.menuBarPanel(size: (size.width, size.height), statusItem: ScreenRect(itemFrame),
-                                                visibleFrame: ScreenRect(screen.visibleFrame))
-        panel.present(at: frame.nsRect)
+        panel.present { size in
+            PanelPlacement.menuBarPanel(size: (size.width, size.height), statusItem: ScreenRect(itemFrame),
+                                        visibleFrame: ScreenRect(screen.visibleFrame)).nsRect
+        }
         publishGrantedFolders()
     }
 
@@ -218,10 +219,10 @@ public final class AppController: NSObject, NSApplicationDelegate {
         panel.onDismiss = { [weak self] in self?.quickPanel?.dismissPanel() }
         quickPanel = panel
         let screen = NSScreen.main ?? NSScreen.screens[0]
-        let size = panel.fittingContentSize
-        let frame = PanelPlacement.quickRename(size: (Metrics.quickRenameWidth, max(size.height, 180)), visibleFrame: ScreenRect(screen.visibleFrame))
         NSApp.activate()
-        panel.present(at: frame.nsRect)
+        panel.present { size in
+            PanelPlacement.quickRename(size: (Metrics.quickRenameWidth, max(size.height, 180)), visibleFrame: ScreenRect(screen.visibleFrame)).nsRect
+        }
     }
 
     // MARK: Onboarding

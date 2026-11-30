@@ -93,6 +93,8 @@ private struct FoldersStep: View {
             ForEach(model.watchedFolders.filter { !$0.isDownloads && $0.path != onboarding.router.desktopFolder()?.path }) { folder in
                 Label(folder.displayName, systemImage: "folder")
             }
+            Text("If you've changed where screenshots save (the Screenshot app's Options menu), add that folder too — even if it's inside Desktop, since Untitled only watches a folder's own top level.")
+                .appText(.secondary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 

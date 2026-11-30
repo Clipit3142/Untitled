@@ -19,7 +19,7 @@ struct MainWindowView: View {
         } detail: {
             detail
                 .overlay(alignment: .bottom) {
-                    NoticeStack().padding(Spacing.l).frame(maxWidth: 520)
+                    NoticeStack(usesGlass: true).padding(Spacing.l).frame(maxWidth: 520)
                 }
         }
         .toolbar {

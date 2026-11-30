@@ -262,14 +262,18 @@ public final class OperationExecutor: Sendable {
     }
 
     private func recheck(_ request: OperationRequest, sourcePath: String) throws(OperationError) {
-        guard let current = FileSystem.status(atPath: sourcePath) else {
-            // Gone from its name: renamed by someone else, or removed.
-            let names = (try? FileSystem.entries(ofDirectory: request.directory)) ?? []
+        // Listed by exact (case-sensitive) name rather than `lstat`-ing `sourcePath` directly:
+        // on a case-insensitive volume, a pure case rename by someone else still resolves the
+        // old path to the same file, which would hide the rename from an `lstat`-based check.
+        let names = (try? FileSystem.entries(ofDirectory: request.directory)) ?? []
+        guard names.contains(request.expected.name) else {
+            // Gone from its exact name: renamed by someone else (including case-only), or removed.
             for name in names where FileSystem.status(atPath: FileSystem.join(request.directory, name))?.identity == request.expected.identity {
                 throw .namedBySomeoneElse
             }
             throw .sourceMissing
         }
+        guard let current = FileSystem.status(atPath: sourcePath) else { throw .sourceMissing }
         if current.isSymlink || !current.isRegularFile { throw .namedBySomeoneElse }
         if current.identity != request.expected.identity { throw .namedBySomeoneElse }
         if current.size != request.expected.size || current.modification != request.expected.modification { throw .fileChanged }

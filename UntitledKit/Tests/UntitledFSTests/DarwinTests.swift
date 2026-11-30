@@ -82,7 +82,7 @@ struct DarwinTests {
         _ = bookmarks.startAccessing(resolved.url)
         bookmarks.stopAccessing(resolved.url)
         let file = dir.file("a.pdf", in: "Invoices")
-        let fileBookmark = (try? bookmarks.fileBookmark(for: URL(fileURLWithPath: file))) ?? (try URL(fileURLWithPath: file).bookmarkData())
+        let fileBookmark = try (try? bookmarks.fileBookmark(for: URL(fileURLWithPath: file))) ?? URL(fileURLWithPath: file).bookmarkData()
         try FileManager.default.moveItem(atPath: file, toPath: FileSystem.join(dir.path, "b.pdf"))
         let moved = try bookmarks.resolve(fileBookmark)
         #expect(moved.url.lastPathComponent == "b.pdf")

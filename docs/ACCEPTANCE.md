@@ -4,13 +4,35 @@ Part 4 of the spec says v1 is complete only when every criterion passes on every
 build that ships. **v1 is not complete.** This page says, criterion by criterion, what was verified, what is built but
 can only be verified on a Mac, and what needs people or Apple.
 
-Everything here was done in a Linux container (x86_64, Swift 6.4.3). There was no Mac, no Xcode and no macOS SDK, so:
+This was first done in a Linux container (x86_64, Swift 6.4.3). There was no Mac, no Xcode and no macOS SDK, so:
 
 - The platform-independent modules (Core, FS, Store, Model, Extract, Engine, and the UI module's presentation logic and
   app models) were built with zero warnings and tested, 224 tests in 7 suites, all passing in debug (with coverage) and in release.
 - The macOS-only code (SwiftUI views, the AppKit shell, the Foundation Models adapter, the Vision/PDFKit/Quick Look
   readers, FSEvents, security-scoped bookmarks, coordinated moves, App Intents, the Finder extension) was written and
-  reviewed but **never compiled**. The first build on a Mac will probably surface compile errors to fix.
+  reviewed but **never compiled**.
+
+It has since had its first build and test run on a Mac (Apple Silicon, Xcode 27, macOS 27.2, Swift 6.4.0): the whole
+package, library and test targets, including every macOS-only file, now builds with `swift build --build-tests` at
+zero warnings. The first build surfaced real bugs, all now fixed: two Shortcuts actions that no longer compiled
+under typed throws; the menu bar panel's placement, sizing and dismissal logic (it measured `NSHostingView` content
+after the fact, which never works for a glass-backed panel, and a second click on the status item reopened the panel
+it had just closed) (N2); a nested `GlassEffectContainer` inside the already-glass menu bar panel's notice banner
+(3.16, R1); a rename-conflict recheck that `lstat`-ed the old path directly, which hides a pure case rename on a
+case-insensitive volume; and extraction readers with no timeout, so one reader with no system generator for a file's
+type could hang the pipeline forever. `swift test` now passes 235 tests across the 7 test targets, including the
+macOS-only Vision/PDFKit/Quick Look extraction suite, Apple bookmark and coordinated-move tests, and the HEIC and PDF
+page-limit checks — except the three Pages/Numbers/Keynote checks (E1), which still need those files saved from the
+apps. One of the fixtures needed fixing to pass here: the spreadsheet fixture's two short rows made macOS's own
+`.xlsx` Quick Look thumbnail zoom in far enough to crop "Ledger" off the edge of the thumbnail regardless of font
+size or column width; wrapping each cell's text onto two lines keeps the whole phrase inside the frame.
+
+Also found on a Mac, not a product bug but worth flagging for CI: Vision's on-device text recognition is markedly
+slower (and occasionally returns zero observations) when `swift test` runs every target's tests with the system
+already busy running the other targets' suites, including the million-combination formatter property test. Every
+Vision-backed extraction test passes reliably run alone or in a lightly loaded `swift test`; under a fully loaded
+run a few can flake. Re-running is a workaround; a fix would mean either serializing the extraction suite or giving
+CI more headroom.
 
 Legend:
 
@@ -26,7 +48,7 @@ Tests are in `UntitledKit/Tests`; gates are in `scripts/`; CI runs both (`.githu
 
 | | Status | Evidence |
 |---|---|---|
-| A1 | Built, verify on Mac | The package builds with zero warnings on Linux (`swift build --build-tests`). The app and extension have never been compiled. CI runs one `xcodebuild` command and fails on any warning. |
+| A1 | Pass (here) for the package; `xcodebuild` on the App and extension targets still needed | The package builds and tests with zero warnings on Linux and on a Mac (`swift build --build-tests`, `swift test`). The App and Finder extension targets (and CI's `xcodebuild` command) have not been run yet. |
 | A2 | Built, verify on Mac | `scripts/check_xcodeproj.py` checks deployment target 27.0 and `ARCHS = arm64`; CI checks the binary with `lipo`. |
 | A3 | Pass (here) | `scripts/check_entitlements.py` diffs both entitlement files against the list it reads from spec 3.2. CI repeats it on the signed app. |
 | A4 | Needs people or Apple | No network entitlement; privacy manifest declares no collected data. App Review not attempted. |
@@ -78,9 +100,9 @@ Tests are in `UntitledKit/Tests`; gates are in `scripts/`; CI runs both (`.githu
 
 | | Status | Evidence |
 |---|---|---|
-| E1 | Not met | Fixtures for every type that can be generated are in `Fixtures/` (`make_fixtures.py`). Text, Markdown and HTML pass here; the other types have macOS tests (`AppleFixtureTests`, HEIC made with ImageIO) that have not run. Pages, Numbers and Keynote fixtures must be saved from the apps; their test fails until they exist. |
-| E2 | Built, verify on Mac | `AppleFixtureTests.pdfPageLimit` and `protectedPDF`. |
-| E3 | Built, verify on Mac | Images are downscaled through ImageIO thumbnails; memory needs measuring with a 100-megapixel image. |
+| E1 | Pass (here) except iWork | Fixtures for every type that can be generated are in `Fixtures/` (`make_fixtures.py`); `AppleFixtureTests` now runs on a Mac and passes for every generated type, including HEIC (made with ImageIO) and the spreadsheet and slide thumbnails. Pages, Numbers and Keynote fixtures must still be saved from the apps; their test fails until they exist. |
+| E2 | Pass (here) | `AppleFixtureTests.pdfPageLimit` and `protectedPDF`, both passing on a Mac. |
+| E3 | Pass (here) for the logic; memory on Mac | Images are downscaled through ImageIO thumbnails, exercised by `AppleFixtureTests` on a Mac; memory still needs measuring with a 100-megapixel image. |
 | E4 | Pass (here) for stored data | Extracted text never reaches the databases or temporary files; stored fields are capped at 200 characters. File-activity tracing (fs_usage) over 100 runs on a Mac is still needed. |
 | E5 | Pass (here) for the timeline | 50 scripted captures while switching apps. Real screenshots on a Mac. |
 | E6 | Pass (here) | |

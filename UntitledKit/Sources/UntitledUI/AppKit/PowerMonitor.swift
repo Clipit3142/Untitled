@@ -31,10 +31,11 @@ final class PowerMonitor: PowerMonitoring, Sendable {
     func start(changed: @escaping @Sendable () -> Void) {
         let center = NotificationCenter.default
         let names: [Notification.Name] = [.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification]
-        let observers = names.map { name in
-            center.addObserver(forName: name, object: nil, queue: nil) { _ in changed() }
+        tokens.withLock { tokenList in
+            tokenList = names.map { name in
+                center.addObserver(forName: name, object: nil, queue: nil) { _ in changed() }
+            }
         }
-        tokens.withLock { $0 = observers }
         Task.detached { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))

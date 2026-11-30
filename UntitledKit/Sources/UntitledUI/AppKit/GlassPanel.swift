@@ -7,8 +7,15 @@ import SwiftUI
 final class GlassPanel: NSPanel {
     /// Called for Esc and for clicks outside, so the owner can close it (N2).
     var onDismiss: () -> Void = {}
+    /// The screen rect of whatever the caller used to open this panel (e.g. the status item's
+    /// button). A click there is a toggle the opener's own action already handles on mouse up —
+    /// without excluding it, the outside-click monitor's mouse-DOWN handler fires first and
+    /// closes the panel, so the opener's action then sees it already closed and reopens it,
+    /// making a second click on the opener never actually close the panel (N2).
+    var excludedFromOutsideClick: (() -> NSRect?)?
     private var outsideClickMonitor: Any?
     private let acceptsKey: Bool
+    private var computeFrame: ((NSSize) -> NSRect)?
 
     init<Content: View>(rootView: Content, acceptsKey: Bool) {
         self.acceptsKey = acceptsKey
@@ -26,8 +33,13 @@ final class GlassPanel: NSPanel {
 
         let glass = NSGlassEffectView()
         glass.cornerRadius = Radius.panel
-        let hosting = NSHostingView(rootView: rootView)
-        hosting.sizingOptions = [.preferredContentSize]
+        // The content reports its own size via GeometryReader rather than being measured by
+        // AppKit afterward: NSHostingView's `fittingSize`/`intrinsicContentSize` resolve through
+        // Auto Layout constraint solving, which NSGlassEffectView's frame-based contentView
+        // sizing never gives them anything to solve, so both reliably report zero here.
+        let hosting = NSHostingView(rootView: rootView.background(SizeReporter { [weak self] size in
+            self?.contentSizeDidChange(size)
+        }))
         glass.contentView = hosting
         contentView = glass
     }
@@ -39,13 +51,23 @@ final class GlassPanel: NSPanel {
         onDismiss()
     }
 
-    /// Shows the panel at a frame computed by `PanelPlacement`, with the 0.35 s panel-open spring
-    /// approximated by a short fade (AppKit), or no animation with Reduce Motion.
-    func present(at frame: NSRect) {
-        setFrame(frame, display: true)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private func contentSizeDidChange(_ size: CGSize) {
+        guard let computeFrame, size.width > 0, size.height > 0 else { return }
+        setFrame(computeFrame(NSSize(width: size.width, height: size.height)), display: true)
+    }
+
+    /// Shows the panel at a frame computed from the content's size, with the 0.35 s panel-open
+    /// spring approximated by a short fade (AppKit), or no animation with Reduce Motion.
+    /// `computeFrame` runs once immediately with a reasonable guessed size so the panel appears
+    /// without delay, then again whenever `SizeReporter` reports the real measured size — which
+    /// only happens once SwiftUI actually lays the content out, shortly after the window is
+    /// ordered onto the window server, not before.
+    func present(computeFrame: @escaping (NSSize) -> NSRect) {
+        self.computeFrame = computeFrame
+        setFrame(computeFrame(NSSize(width: Metrics.menuBarPanelWidth, height: 300)), display: true)
         alphaValue = 0
         if acceptsKey { makeKeyAndOrderFront(nil) } else { orderFrontRegardless() }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.resolved(Motion.panelOpen, reduceMotion: reduceMotion).duration
             animator().alphaValue = 1
@@ -61,7 +83,11 @@ final class GlassPanel: NSPanel {
     private func startMonitoringOutsideClicks() {
         stopMonitoringOutsideClicks()
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.onDismiss() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let excluded = self.excludedFromOutsideClick?(), excluded.contains(NSEvent.mouseLocation) { return }
+                self.onDismiss()
+            }
         }
     }
 
@@ -69,11 +95,24 @@ final class GlassPanel: NSPanel {
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
     }
+}
 
-    /// The content's preferred size, measured by SwiftUI.
-    var fittingContentSize: NSSize {
-        (contentView as? NSGlassEffectView)?.contentView?.fittingSize ?? NSSize(width: Metrics.menuBarPanelWidth, height: 300)
+/// Reports a view's rendered size via `GeometryReader`, bypassing AppKit's unreliable
+/// after-the-fact measurement of SwiftUI content hosted in an `NSHostingView`.
+private struct SizeReporter: View {
+    var onChange: (CGSize) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(key: SizeKey.self, value: proxy.size)
+        }
+        .onPreferenceChange(SizeKey.self, perform: onChange)
     }
+}
+
+private struct SizeKey: PreferenceKey {
+    static let defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
 }
 
 extension ScreenRect {
